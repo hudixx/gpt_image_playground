@@ -10,6 +10,7 @@ import {
   getAllTasks, clearTasks as dbClearTasks, getAllAgentConversations, getImage, getAllImageIds,
   putImage, putImageThumbnail, clearImages, storeImage,
 } from '../lib/db'
+import { getExistingImageIds } from '../lib/dbTauri'
 import { t } from '../lib/i18n'
 import { createSettingsErrorDialog, translateSettingsMessage } from '../lib/settingsMessages'
 import { isHttpUrl } from '../providers/imagePipeline'
@@ -34,7 +35,7 @@ import {
 import { mergeFavoriteCollections, normalizeLoadedFavoriteState, resolveDefaultFavoriteCollectionId } from '../lib/favoriteState'
 import { mergePersistedAgentConversations } from '../lib/persistedState'
 import { AGENT_STOPPED_MESSAGE, getTaskRecoveryKind, markInterruptedRunningTasks } from '../lib/taskState'
-import { getReferencedImageIds } from '../lib/imageReferences'
+import { collectReferencedImageIds, getReferencedImageIds } from '../lib/imageReferences'
 import { apiFetch, isTauri } from '../lib/platform'
 import { pickSaveDir, saveFile, saveFileToDir, type SaveOptions } from '../lib/saveFile'
 import { endDataProgress, setDataProgressCancelable, startDataProgress, updateDataProgress, useSettingsDataTransfer } from '../lib/dataProgress'
@@ -313,8 +314,14 @@ export async function exportData(options: ExportOptions = { exportConfig: true, 
       const state = useStore.getState()
       if (options.exportTasks && hasActiveDataOperations(state.tasks, state.agentConversations, state.batchProgress)) throw new Error('有任务正在进行，完成或停止后再导出。')
       const tasks = options.exportTasks ? await getAllTasks() : []
-      const imageIds = options.exportTasks ? await getAllImageIds() : []
       const { settings, agentConversations, favoriteCollections, defaultFavoriteCollectionId } = state
+      const exportedAgentConversations = options.exportTasks ? getPersistableAgentConversations(agentConversations) : []
+      const referencedImageIds = options.exportTasks ? collectReferencedImageIds(tasks, exportedAgentConversations) : null
+      const imageIds = referencedImageIds?.size
+        ? isTauri
+          ? Array.from(await getExistingImageIds(Array.from(referencedImageIds)))
+          : (await getAllImageIds()).filter((id) => referencedImageIds.has(id))
+        : []
       const exportedAt = Date.now()
       const params = {
         options,
@@ -325,7 +332,7 @@ export async function exportData(options: ExportOptions = { exportConfig: true, 
         imageSourceUrls: state.imageSourceUrls,
         favoriteCollections,
         defaultFavoriteCollectionId,
-        agentConversations: options.exportTasks ? getPersistableAgentConversations(agentConversations) : [],
+        agentConversations: exportedAgentConversations,
       }
       // 进度回调中检查取消，逐张读取时也能及时中断
       const imageSizes = await getExportImageSizes(imageIds, (done) => {

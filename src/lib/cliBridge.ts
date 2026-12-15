@@ -23,6 +23,7 @@ import { requestBrowserNotificationPermission } from './browserNotification'
 import { ensureImageCached, ensureImageDimensionsCached } from './imageCache'
 import { toReferenceImage } from './inputImages'
 import { getGeneratedImageCount, getTaskLifecycle, getTaskOutputSlots } from './taskState'
+import { getTaskImageModelFamily } from './imageActualParams'
 import { getActualRatioAndResolution } from './size'
 import { shouldUseApiProxy } from './devProxy'
 import { builtinAdapters, fetchProviderModels } from '../providers/registry'
@@ -127,11 +128,12 @@ async function imageFiles(ids: string[], fileNameBase: string) {
 }
 
 async function describeTaskOutputs(task: TaskRecord) {
+  const family = getTaskImageModelFamily(task)
   return Promise.all(getTaskOutputSlots(task).map(async (slot) => {
     if (slot.remoteOutput) return { index: slot.requestIndex + 1, url: slot.remoteOutput.url, download_error: slot.remoteOutput.downloadError }
     if (!slot.imageId) return { index: slot.requestIndex + 1, error: slot.error }
     const dimensions = await ensureImageDimensionsCached(slot.imageId)
-    const actual = getActualRatioAndResolution(dimensions ? `${dimensions.width}x${dimensions.height}` : undefined, task.params)
+    const actual = getActualRatioAndResolution(dimensions ? `${dimensions.width}x${dimensions.height}` : undefined, task.params, family)
     return {
       index: slot.requestIndex + 1,
       image_id: slot.imageId,
@@ -464,7 +466,11 @@ function saveApiProfile(args: Record<string, unknown>) {
     throw new Error('这个预置的 API 配置已锁定，只能修改 apiKey 和 selectedModel')
   }
 
-  const base = existing ?? createDefaultOpenAIProfile({ id: newId('openai'), name: '新配置' })
+  const base = existing ?? createDefaultOpenAIProfile({
+    id: newId('openai'),
+    name: '新配置',
+    ...(fields.apiMode === 'responses' ? { apiMode: 'responses' } : {}),
+  })
   const provider = typeof fields.provider === 'string' ? fields.provider : base.provider
   const customProvider = getCustomProviderDefinition(settings, provider)
   if (!builtinAdapters.has(provider) && !customProvider) throw new Error(`没有这个服务商：${provider}`)

@@ -11,6 +11,7 @@ function stubNavigatorLanguages(languages: readonly string[], language: string) 
 }
 
 afterEach(() => {
+  delete document.documentElement.dataset.entryLocale
   localStorage.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -38,6 +39,23 @@ describe('Playground language', () => {
 
     stubNavigatorLanguages(['de-DE', 'fr-FR'], 'de-DE')
     expect(locale.detectBrowserLanguage()).toBe('en')
+  })
+
+  it.each([
+    ['auto', 'en'],
+    ['zh-CN', 'zh-CN'],
+    ['en', 'en'],
+  ])('resolves %s on the English entry and respects it on language changes', async (mode, expected) => {
+    document.documentElement.dataset.entryLocale = 'en'
+    stubNavigatorLanguages(['zh-CN'], 'zh-CN')
+    localStorage.setItem(languageKey, mode)
+    const locale = await import('./i18n')
+
+    expect(locale.getLanguageMode()).toBe(mode)
+    expect(locale.getLanguage()).toBe(expected)
+    locale.syncAutoLanguage()
+    expect(locale.getLanguage()).toBe(expected)
+    expect(document.documentElement.lang).toBe(expected)
   })
 
   it('auto-detects browser language on first startup and persists explicit selections across reloads', async () => {
@@ -305,7 +323,9 @@ describe('Playground language', () => {
       'blocked\nBlocked at: generated output; Categories: violence, sexual',
     )
 
-    expect(() => parseReleasePage({})).toThrow('Invalid release data format')
+    expect(() => parseReleasePage({})).toThrow('Release 数据格式不正确')
+    expect(locale.translateMessage('Release 数据格式不正确')).toBe('Invalid release data format')
+    expect(locale.translateMessage('GitHub 请求过于频繁，请稍后再试')).toBe('Too many requests to GitHub. Try again later.')
     expect(() => importCustomProviderSettingsFromJson(JSON.stringify({
       profiles: [{ name: 'Legacy', provider: 'openai', model: 'dall-e-3' }],
     }))).toThrow('API configuration “Legacy” contains an unsupported model: dall-e-3 (DALL·E models are unsupported)')

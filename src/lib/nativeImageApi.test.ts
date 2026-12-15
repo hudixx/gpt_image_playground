@@ -252,7 +252,65 @@ describe('New API 混合模型配置', () => {
 })
 
 describe('Google 单次生成', () => {
+  const inlineData = { mimeType: 'image/png', data: 'aW1hZ2U=' }
+  const finalImage = { candidates: [{ content: { parts: [{ inlineData }] }, finishReason: 'STOP' }] }
+
+  function streamImages(chunks: unknown[], onResultReceived: () => void, signal?: AbortSignal) {
+    const body = new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(chunk)}\n\n`))
+      },
+      pull(controller) {
+        controller.error(new TypeError('连接中断'))
+      },
+    })
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }))
+    return callImageApi({
+      settings: settings({ provider: 'google', model: 'gemini-nano-banana-3', streamImages: true }),
+      prompt: '猫', params: DEFAULT_PARAMS, inputImageDataUrls: [], onResultReceived, signal,
+    })
+  }
+
+  it('收到最终图片和 STOP 后断流保留图片，只通知一次', async () => {
+    const received = vi.fn()
+    const result = await streamImages([finalImage, { usageMetadata: {} }], received)
+    expect(result.images).toEqual([PNG])
+    expect(received).toHaveBeenCalledOnce()
+  })
+
+  it('最终图片与 STOP 分开发送时也能确认完成', async () => {
+    const received = vi.fn()
+    const result = await streamImages([
+      { candidates: [{ content: { parts: [{ inlineData }] } }] },
+      { candidates: [{ finish_reason: 'STOP' }] },
+    ], received)
+    expect(result.images).toEqual([PNG])
+    expect(received).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    { thought: true, finishReason: 'STOP' },
+    { thought: false, finishReason: undefined },
+  ])('仅有草图或未确认完成时断流仍失败，%j', async ({ thought, finishReason }) => {
+    const received = vi.fn()
+    await expect(streamImages([{ candidates: [{ content: { parts: [{ inlineData, thought }] }, finishReason }] }], received))
+      .rejects.toThrow('连接中断')
+    expect(received).not.toHaveBeenCalled()
+  })
+
+  it('收到服务端错误时报告错误，不通知完成', async () => {
+    const received = vi.fn()
+    await expect(streamImages([{ error: { message: '服务异常' } }], received)).rejects.toThrow('服务异常')
+    expect(received).not.toHaveBeenCalled()
+  })
+
+  it('收到最终图后主动取消仍终止请求', async () => {
+    const controller = new AbortController()
+    await expect(streamImages([finalImage], () => controller.abort(), controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
   it('发送单轮图文、比例和分辨率，使用实际 MIME 并排除思考图片', async () => {
+    const received = vi.fn()
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json({ candidates: [{ content: { parts: [
       { thought: true, inlineData: { mimeType: 'image/png', data: 'draft' } },
       { text: '完成' },
@@ -261,7 +319,9 @@ describe('Google 单次生成', () => {
     const result = await callImageApi({
       settings: settings({ provider: 'google', model: 'gemini-3.1-flash-image', baseUrl: 'https://generativelanguage.googleapis.com/v1beta' }),
       prompt: '修改背景', params: { ...DEFAULT_PARAMS, aspect_ratio: '16:9', resolution: '2K' }, inputImageDataUrls: [PNG],
+      onResultReceived: received,
     })
+    expect(received).toHaveBeenCalledOnce()
     expect(fetchMock).toHaveBeenCalledOnce()
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent')
