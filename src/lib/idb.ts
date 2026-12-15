@@ -1,4 +1,4 @@
-const DB_NAME = 'gpt-image-playground'
+const BASE_DB_NAME = 'gpt-image-playground'
 // v5：新增 syncState store，避免网页端大量同步元状态撑爆 localStorage 配额
 const DB_VERSION = 5
 export const STORE_TASKS = 'tasks'
@@ -8,9 +8,27 @@ export const STORE_AGENT_CONVERSATIONS = 'agentConversations'
 export const STORE_SYNC_STATE = 'syncState'
 export const THUMBNAIL_VERSION_INDEX = 'thumbnailVersion'
 
+let dbNameSuffix: string | null = null
 let dbPromise: Promise<IDBDatabase> | null = null
 let blocked = false
 const blockedListeners = new Set<() => void>()
+
+/** 自托管多用户扩展挂钩点：按登录用户动态隔离 IndexedDB 库名；未设置时与上游默认库名完全一致 */
+export function setDbNameSuffix(suffix: string | null) {
+  const normalized = suffix?.trim() || null
+  if (dbNameSuffix === normalized) return
+  dbNameSuffix = normalized
+  const previous = dbPromise
+  dbPromise = null
+  if (previous) {
+    void previous.then((db) => db.close()).catch(() => {})
+  }
+}
+
+/** 返回当前生效的 IndexedDB 库名 */
+export function getCurrentDbName() {
+  return dbNameSuffix ? `${BASE_DB_NAME}:${dbNameSuffix}` : BASE_DB_NAME
+}
 
 function setBlocked(value: boolean) {
   if (blocked === value) return
@@ -34,7 +52,7 @@ export function subscribeDbBlocked(listener: () => void) {
 export function openDB(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise
   dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION)
+    const req = indexedDB.open(getCurrentDbName(), DB_VERSION)
     req.onupgradeneeded = () => {
       setBlocked(false)
       const db = req.result

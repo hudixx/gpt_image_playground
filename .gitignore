@@ -11,3 +11,6 @@ src-tauri/dev-data/
 # 开发版更改数据目录时写入的指向文件和迁移标记
 src-tauri/data-dir*
 src-tauri/dev-downloads/
+# 自托管多用户扩展的本地运行数据目录（含明文 JSON 配置与用户清单）与服务端构建产物
+custom-data/
+dist-server/

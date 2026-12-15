@@ -458,15 +458,52 @@ export async function deleteImageIfUnreferenced(imageId: string) {
 const PERSIST_STORAGE_KEY = 'gpt-image-playground'
 let suppressWebPersist = false
 
+interface WebPersistStorageAdapter {
+  getItem: (name: string) => string | null
+  setItem: (name: string, value: string) => void
+  removeItem: (name: string) => void
+}
+
+const CUSTOM_WEB_STORAGE_GLOBAL_KEY = '__gptImageCustomWebStorage'
+
+/** 读取通过全局槽注册的自定义 Web 持久化适配器，支持在 store 模块加载前完成预挂载 */
+function getCustomWebStorage(): WebPersistStorageAdapter | null {
+  const holder = globalThis as Record<string, unknown>
+  const adapter = holder[CUSTOM_WEB_STORAGE_GLOBAL_KEY]
+  return adapter && typeof adapter === 'object' ? (adapter as WebPersistStorageAdapter) : null
+}
+
+/** 自托管多用户扩展挂钩点：允许替换 Web 端持久化适配器；未注册时完全沿用原版 localStorage */
+export function registerCustomWebStorage(adapter: WebPersistStorageAdapter | null) {
+  const holder = globalThis as Record<string, unknown>
+  if (adapter) {
+    holder[CUSTOM_WEB_STORAGE_GLOBAL_KEY] = adapter
+    return
+  }
+  delete holder[CUSTOM_WEB_STORAGE_GLOBAL_KEY]
+}
+
 const webLocalStorage = {
   getItem(name: string) {
+    const custom = getCustomWebStorage()
+    if (custom) return custom.getItem(name)
     return typeof window === 'undefined' ? null : window.localStorage.getItem(name)
   },
   setItem(name: string, value: string) {
     if (typeof window === 'undefined' || suppressWebPersist) return
+    const custom = getCustomWebStorage()
+    if (custom) {
+      custom.setItem(name, value)
+      return
+    }
     window.localStorage.setItem(name, value)
   },
   removeItem(name: string) {
+    const custom = getCustomWebStorage()
+    if (custom) {
+      custom.removeItem(name)
+      return
+    }
     if (typeof window === 'undefined') return
     window.localStorage.removeItem(name)
   },
@@ -1117,6 +1154,7 @@ export const useStore = create<AppState>()(
 
 if (!isTauri && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('storage', (event) => {
+    if (getCustomWebStorage()) return
     if (event.key !== PERSIST_STORAGE_KEY || typeof event.newValue !== 'string') return
     try {
       const parsed = JSON.parse(event.newValue)

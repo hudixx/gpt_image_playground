@@ -49,6 +49,11 @@ if (!isTauri && 'serviceWorker' in navigator) {
 
 // store 在模块加载时就会同步完成 persist hydration，因此 App（以及它引入的 store）必须在客户端设置读入内存之后才动态加载
 async function start() {
+  if (!isTauri && import.meta.env.VITE_CUSTOM_AUTH === 'true') {
+    const { startCustomApp } = await import('../custom/client/bootstrap')
+    startCustomApp()
+    return
+  }
   if (isTauri) {
     await loadTauriStorage()
     void installTauriStorageFlush().catch((err) => console.error('注册关闭前保存失败：', err))

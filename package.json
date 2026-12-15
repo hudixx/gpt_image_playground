@@ -13,7 +13,14 @@
     "test:watch": "vitest",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "notices": "node scripts/build-notices.mjs"
+    "notices": "node scripts/build-notices.mjs",
+    "dev:custom": "vite --config vite.custom.config.ts",
+    "build:custom": "tsc -b && vite build --config vite.custom.config.ts",
+    "build:custom:server": "node custom/scripts/build-server.mjs",
+    "build:custom:all": "npm run build:custom && npm run build:custom:server",
+    "server:custom": "node custom/scripts/run-server.mjs",
+    "user:custom": "node custom/scripts/run-cli.mjs",
+    "test:custom": "vitest run --config vite.custom.config.ts custom/"
   },
   "dependencies": {
     "@fal-ai/client": "^1.10.0",
