@@ -1,6 +1,7 @@
 import type { ApiProfile, AppSettings, ImageSearchGrounding, ResponsesApiResponse, ResponsesOutputItem, TaskParams } from '../types'
 import { isRecord } from './isRecord'
 import { t } from '../i18n'
+import { prepareAgentTextRequest } from './agentTextRequest'
 import { DEFAULT_SETTINGS, normalizeAgentMaxToolRounds } from '../store/settingsSchema'
 import { buildProfileApiUrl, readClientDevProxyConfig, shouldUseApiProxy } from './devProxy'
 import { pickActualParams } from '../domain/image'
@@ -644,7 +645,7 @@ export async function callAgentResponsesApi(opts: {
       method: 'POST',
       headers: createHeaders(profile),
       cache: 'no-store',
-      body: JSON.stringify(body),
+      body: JSON.stringify(prepareAgentTextRequest ? await prepareAgentTextRequest(body, controller.signal) : body),
       signal: controller.signal,
     })
 
@@ -708,7 +709,7 @@ export async function callAgentConversationTitleApi(opts: {
       method: 'POST',
       headers: createHeaders(profile),
       cache: 'no-store',
-      body: JSON.stringify(body),
+      body: JSON.stringify(prepareAgentTextRequest ? await prepareAgentTextRequest(body, controller.signal) : body),
       signal: controller.signal,
     })
 

@@ -86,6 +86,10 @@ const MESSAGES = {
     reloginBtn: '返回登录页',
     loadConfigFailed: '读取服务端配置失败',
     retry: '重试',
+    agentImageBudget: '无法将本次发送给文本模型的图片压缩到 6 MB 以内，请缩小图片或减少图片数量',
+    agentImageMask: '遮罩和底图需要保持原样，图片总量超出 6 MB。请缩小底图后重绘遮罩，或使用混合模式。',
+    agentImageFormat: '图片总量超出 6 MB，无法安全压缩此格式。请使用静态 PNG、JPEG 或 WebP 图片。',
+    agentImageDecode: '文本模型的图片处理失败，请检查图片能否正常打开，或缩小后重试',
   },
   en: {
     appTitle: 'GPT Image Playground',
@@ -154,6 +158,10 @@ const MESSAGES = {
     reloginBtn: 'Back to sign in',
     loadConfigFailed: 'Failed to load server configuration',
     retry: 'Retry',
+    agentImageBudget: 'Images for this text request could not fit within 6 MB. Try smaller or fewer images.',
+    agentImageMask: 'The mask and its original image must stay intact. To fit within 6 MB, resize the image and redraw the mask or use hybrid mode.',
+    agentImageFormat: 'The images exceed 6 MB and this format cannot be compressed safely. Use static PNG, JPEG or WebP images.',
+    agentImageDecode: 'Could not prepare images for the text model. Check that they open correctly or try smaller images.',
   },
 } as const
 

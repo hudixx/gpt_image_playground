@@ -1,5 +1,7 @@
 import { type ComponentType, useEffect, useRef, useState } from 'react'
+import { registerAgentTextRequestPreparer } from '../../src/lib/agentTextRequest'
 import { setDbNameSuffix } from '../../src/lib/idb'
+import { createTextRequestPreparer } from './agent/prepareTextRequest'
 import { CustomApiError, fetchAuthMe, fetchRemoteConfig, logoutSession, saveRemoteConfig } from './api'
 import { clearLegacyLocalConfig, extractLegacyLocalServerConfig } from './configPartition'
 import { resolveCustomLocale, tCustom } from './i18n'
@@ -53,6 +55,8 @@ export function CustomAuthShell() {
 
     // 1. 按当前登录用户 ID 隔离浏览器本地 IndexedDB 工作区
     setDbNameSuffix(user.id)
+    // 压缩缓存仅属于本次登录，必须在应用恢复 Agent 任务前就绪。
+    registerAgentTextRequestPreparer(createTextRequestPreparer())
 
     // 2. 在加载上游 store 之前先安装自定义存储适配器，确保 Zustand 首次水合直接读取服务端内存配置
     const controller = new CustomRemoteStorageController(user.id, remoteConfig)

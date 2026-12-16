@@ -2,6 +2,7 @@ import type { ApiProfile, AppSettings, ResponsesOutputItem } from '../types'
 import { isGeminiTextModel } from '../domain/image'
 import { isPlainRecord, isRecord } from './isRecord'
 import { t } from '../i18n'
+import { prepareAgentTextRequest } from './agentTextRequest'
 import { stripGeminiInlineData } from './agentResponseState'
 import { createTimedImageRequest, getApiErrorMessage, maybeAppendStreamingHint, rethrowTimeoutOrAbortError } from '../providers/imagePipeline'
 import {
@@ -689,7 +690,7 @@ export async function callGeminiAgentApi(opts: {
       method: 'POST',
       headers: createGeminiHeaders(profile),
       cache: 'no-store',
-      body: JSON.stringify(body),
+      body: JSON.stringify(prepareAgentTextRequest ? await prepareAgentTextRequest(body, controller.signal) : body),
       signal: controller.signal,
     })
 
@@ -747,7 +748,7 @@ export async function callGeminiAgentTitleApi(opts: {
       method: 'POST',
       headers: createGeminiHeaders(profile),
       cache: 'no-store',
-      body: JSON.stringify(body),
+      body: JSON.stringify(prepareAgentTextRequest ? await prepareAgentTextRequest(body, controller.signal) : body),
       signal: controller.signal,
     })
 
